@@ -1,0 +1,41 @@
+# ── Dependencies ──────────────────────────────────────────────────────────────
+node_modules/
+
+# ── Build output ───────────────────────────────────────────────────────────────
+client/dist/
+server/dist/
+dist-electron/
+dist-app/
+
+# ── TypeScript ─────────────────────────────────────────────────────────────────
+*.tsbuildinfo
+
+# ── Environment / secrets ──────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+
+# ── Storage (user data) ────────────────────────────────────────────────────────
+# Ignore data files but keep the directory skeleton so Docker and local dev
+# have the folders ready without needing a setup step.
+storage/notebooks/*.json
+storage/images/*
+storage/users/
+storage/users.json
+storage/settings.json
+!storage/notebooks/.gitkeep
+!storage/images/.gitkeep
+
+# ── Logs ───────────────────────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+
+# ── OS ─────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Editors ────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo

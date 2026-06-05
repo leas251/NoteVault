@@ -1,0 +1,67 @@
+version: "3.9"
+
+# ──────────────────────────────────────────────────────────────
+# NoteVault — Docker Compose
+#
+# WORKFLOW:
+#   Step 1 — Scaffold the project with Claude Code:
+#     docker-compose --profile claude run --rm claude
+#     → Inside: "Read SPEC.md and implement NoteVault"
+#     → Wait for Claude Code to finish, then exit.
+#
+#   Step 2 — Start the dev stack:
+#     docker-compose up app
+#
+# Other commands:
+#   docker-compose --profile claude run --rm claude  # Re-open Claude Code
+#   docker-compose up --build app                    # Rebuild after dep changes
+#   docker-compose down -v                           # Stop + remove volumes
+#
+# API key:
+#   echo "ANTHROPIC_API_KEY=sk-ant-..." > .env
+# ──────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Dev Stack (run AFTER Claude Code has scaffolded) ──────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: notevault-app
+    working_dir: /app
+    environment:
+      - NODE_ENV=development
+      - PORT=3001
+      - STORAGE_PATH=/app/storage
+      - VITE_API_URL=http://localhost:3001/api
+      - CLIENT_ORIGIN=http://localhost:5173
+    volumes:
+      - .:/app
+      - app_node_modules:/app/node_modules
+      - server_node_modules:/app/server/node_modules
+      - client_node_modules:/app/client/node_modules
+    ports:
+      - "3001:3001"
+      - "5173:5173"
+    restart: unless-stopped
+
+  # ── Claude Code (run FIRST to scaffold the project) ───────────
+  claude:
+    build:
+      context: .
+      dockerfile: Dockerfile.claude
+    container_name: notevault-claude
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    stdin_open: true
+    tty: true
+    profiles:
+      - claude
+
+volumes:
+  app_node_modules:
+  server_node_modules:
+  client_node_modules:

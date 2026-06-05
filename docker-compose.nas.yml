@@ -1,0 +1,26 @@
+version: "3.9"
+
+services:
+  notevault:
+    image: notevault:latest
+    container_name: notevault
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - JWT_SECRET=${JWT_SECRET}
+      - STORAGE_PATH=/app/storage
+    volumes:
+      - /volume1/docker/notevault/storage:/app/storage
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
