@@ -40,10 +40,11 @@ function ResizableImageView({ node, updateAttributes, selected }: NodeViewProps)
     };
   }, [resizing]);
 
-  const { src, alt, title, width, align, sizePreset } = node.attrs as {
+  const { src, alt, title, href, width, align, sizePreset } = node.attrs as {
     src: string;
     alt?: string;
     title?: string;
+    href?: string | null;
     width?: number | null;
     align?: Align | null;
     sizePreset?: SizePreset | null;
@@ -72,6 +73,21 @@ function ResizableImageView({ node, updateAttributes, selected }: NodeViewProps)
           title={title}
           draggable={false}
         />
+
+        {href && (
+          <div
+            className="yt-play-overlay"
+            title="Click to watch on YouTube"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              window.open(href, '_blank', 'noopener,noreferrer');
+            }}
+          >
+            <span className="yt-play-btn">▶</span>
+          </div>
+        )}
 
         {selected && (
           <div className="img-controls">
@@ -129,6 +145,11 @@ export const ResizableImage = Image.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      href: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-href') ?? null,
+        renderHTML: (attrs) => attrs.href ? { 'data-href': attrs.href } : {},
+      },
       width: {
         default: null,
         parseHTML(element) {

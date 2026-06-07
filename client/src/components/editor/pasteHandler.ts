@@ -18,9 +18,39 @@ export function handleEditorPaste(event: ClipboardEvent, editor: Editor): boolea
   const { clipboardData } = event;
   if (!clipboardData) return false;
 
+  // --- 1. YouTube URL → thumbnail with play button -------------------------
+  const plainText = clipboardData.getData('text/plain').trim();
+  const ytId = extractYouTubeId(plainText);
+  if (ytId) {
+    event.preventDefault();
+    const watchUrl = `https://www.youtube.com/watch?v=${ytId}`;
+    editor.commands.insertContent([
+      {
+        type: 'image',
+        attrs: {
+          src: `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`,
+          alt: 'YouTube video',
+          href: watchUrl,
+          sizePreset: '50',
+        },
+      },
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            marks: [{ type: 'link', attrs: { href: watchUrl, target: '_blank' } }],
+            text: watchUrl,
+          },
+        ],
+      },
+    ]);
+    return true;
+  }
+
   const html = clipboardData.getData('text/html');
 
-  // --- 1. Pure image paste (screenshot, copy-image from Finder/Explorer) ----
+  // --- 3. Pure image paste (screenshot, copy-image from Finder/Explorer) ----
   // Only enter this path when there is NO HTML. Browsers always attach an
   // image/png thumbnail alongside rich HTML copies, so checking image items
   // before HTML would swallow the whole rich paste as a single image.
@@ -45,7 +75,7 @@ export function handleEditorPaste(event: ClipboardEvent, editor: Editor): boolea
     return false;
   }
 
-  // --- 2. HTML paste with base64-embedded images ---------------------------
+  // --- 4. HTML paste with base64-embedded images ---------------------------
   // Upload each data: image to the server, replace the src, then insert.
   if (/<img[^>]+src="data:image\//i.test(html)) {
     event.preventDefault();
@@ -60,6 +90,30 @@ export function handleEditorPaste(event: ClipboardEvent, editor: Editor): boolea
   event.preventDefault();
   editor.commands.insertContent(cleaned);
   return true;
+}
+
+// ─── YouTube helpers ──────────────────────────────────────────────────────────
+
+/**
+ * Returns the 11-character YouTube video ID if `text` is a bare YouTube URL,
+ * or null for anything else (multi-word text, non-YouTube URLs, etc.).
+ */
+function extractYouTubeId(text: string): string | null {
+  if (!text.startsWith('http') || /\s/.test(text)) return null;
+  try {
+    const url = new URL(text);
+    if (url.hostname === 'youtu.be') {
+      const id = url.pathname.slice(1, 12);
+      return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    if (url.hostname.endsWith('youtube.com')) {
+      const v = url.searchParams.get('v');
+      if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+      const m = url.pathname.match(/\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/);
+      if (m) return m[1];
+    }
+  } catch { /* invalid URL */ }
+  return null;
 }
 
 // ─── Base64 image uploader ────────────────────────────────────────────────────
@@ -112,16 +166,41 @@ function isEmptyNode(el: Element): boolean {
   return true;
 }
 
-/** Mutates body in-place: removes file:// images, trailing <br>s, leading
- *  empty blocks, consecutive empty blocks, and MSO artefacts. */
+/** Mutates body in-place. */
 function cleanBody(body: HTMLElement, doc: Document, originalHtml: string): void {
-  // Remove inaccessible file:// images.
+  // 1. Remove inaccessible file:// images.
   body.querySelectorAll('img[src^="file://"], img[src^="File://"]').forEach((el) => el.remove());
 
-  // Remove trailing <br> at the end of block elements.
-  // Many sources append <br> before </p> / </div>. The block boundary already
-  // provides a line break, so keeping these causes double-spacing.
-  body.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6').forEach((block) => {
+  // 2. MSO cleanup runs FIRST — critical ordering.
+  //    <p><o:p>&nbsp;</o:p></p> must have its <o:p> stripped before we check
+  //    whether the <p> is empty; otherwise it looks non-empty and survives.
+  if (/class="?Mso|mso-list|urn:schemas-microsoft-com|<o:p/i.test(originalHtml)) {
+    convertMsoLists(body, doc);
+    body
+      .querySelectorAll('[style*="mso-list:Ignore"], [style*="mso-list: Ignore"]')
+      .forEach((el) => el.remove());
+    // Remove all Office namespace elements (o:p, w:*, v:*, etc.)
+    body.querySelectorAll('o\\:p, w\\:sdt, w\\:sdtContent, v\\:group, v\\:shape')
+      .forEach((el) => el.remove());
+  }
+
+  // 3. Flatten <div> wrappers — process deepest first so nested divs unwrap cleanly.
+  //    OneNote wraps all content in one or more <div> containers (e.g. WordSection1).
+  //    Leaving them in causes TipTap to treat each <div> as an extra block level,
+  //    which inserts additional line breaks. Skip divs inside <table> to preserve
+  //    table cell structure.
+  Array.from(body.querySelectorAll('div')).reverse().forEach((div) => {
+    if (div.closest('table')) return;
+    const parent = div.parentNode;
+    if (!parent) return;
+    while (div.firstChild) parent.insertBefore(div.firstChild, div);
+    parent.removeChild(div);
+  });
+
+  // 4. Remove trailing <br> at the end of block elements.
+  //    Many sources append <br> before </p>. The block boundary already provides
+  //    a line break, so keeping these causes double-spacing.
+  body.querySelectorAll('p, h1, h2, h3, h4, h5, h6').forEach((block) => {
     let node: ChildNode | null = block.lastChild;
     while (node) {
       if (node.nodeType === Node.TEXT_NODE && !node.textContent?.trim()) {
@@ -138,44 +217,50 @@ function cleanBody(body: HTMLElement, doc: Document, originalHtml: string): void
     }
   });
 
-  // Remove bare <br> elements that are direct body children.
-  // Body-level <br>s are always spacers; ProseMirror converts each to an
-  // empty paragraph, producing spurious blank lines.
-  Array.from(body.childNodes).forEach((node) => {
-    if (node.nodeType === Node.ELEMENT_NODE && (node as Element).tagName === 'BR') {
-      body.removeChild(node);
+  // 5. Remove <br> elements that sit between block-level siblings.
+  //    OneNote and Word insert bare <br> separators between paragraphs; after
+  //    div-flattening these surface at various levels. A <br> adjacent to a
+  //    block element is redundant — the block boundary already creates a break.
+  body.querySelectorAll('br').forEach((br) => {
+    const prev = br.previousElementSibling;
+    const next = br.nextElementSibling;
+    if (isBlockTag(prev) || isBlockTag(next)) br.remove();
+  });
+
+  // 6. Recursively strip all empty block elements.
+  stripEmptyBlocks(body);
+}
+
+const BLOCK_TAGS = new Set([
+  'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+  'UL', 'OL', 'LI', 'BLOCKQUOTE', 'TABLE', 'PRE',
+]);
+
+function isBlockTag(el: Element | null): boolean {
+  return el !== null && BLOCK_TAGS.has(el.tagName);
+}
+
+/**
+ * Removes all empty block elements, recursively applying the same cleanup
+ * inside block containers (blockquote, li, td, th).
+ *
+ * OneNote/Word use spacer paragraphs (<p>&nbsp;</p>) to create visual spacing
+ * that works in their tight-margin layout. In TipTap every paragraph already
+ * has margin-bottom, so those spacers produce a double-gap. Stripping them all
+ * gives the cleanest result — users can add spacing in the editor as needed.
+ */
+function stripEmptyBlocks(parent: Element): void {
+  // Recurse into non-empty block containers first so inner content is clean.
+  Array.from(parent.children).forEach((el) => {
+    if (!isEmptyNode(el) && ['BLOCKQUOTE', 'LI', 'TD', 'TH'].includes(el.tagName)) {
+      stripEmptyBlocks(el);
     }
   });
 
-  // Strip all leading empty block elements (blank lines before the first
-  // real content — almost always a source artefact, not intentional).
-  let first: Element | null = body.firstElementChild;
-  while (first && isEmptyNode(first)) {
-    const next = first.nextElementSibling;
-    first.remove();
-    first = next;
-  }
-
-  // Collapse runs of consecutive empty block children into a single one.
-  // Sources often emit 2–3 spacer paragraphs between sections; we keep at
-  // most one so the result reads like a single blank line.
-  let prevEmpty = false;
-  Array.from(body.children).forEach((el) => {
-    const empty = isEmptyNode(el);
-    if (empty && prevEmpty) el.remove();
-    prevEmpty = empty;
+  // Remove every empty child element at this level.
+  Array.from(parent.children).forEach((el) => {
+    if (isEmptyNode(el)) el.remove();
   });
-
-  // MSO list conversion (Word, OneNote).
-  if (/class="?Mso|mso-list|urn:schemas-microsoft-com|<o:p/i.test(originalHtml)) {
-    convertMsoLists(body, doc);
-    body
-      .querySelectorAll('[style*="mso-list:Ignore"], [style*="mso-list: Ignore"]')
-      .forEach((el) => el.remove());
-    body.querySelectorAll('o\\:p').forEach((el) => {
-      if (isEmptyNode(el)) el.remove();
-    });
-  }
 }
 
 /**

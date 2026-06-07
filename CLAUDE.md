@@ -109,3 +109,14 @@ Page and section reordering uses `@dnd-kit/core` + `@dnd-kit/sortable`. Add DnD 
 7. Internal links (`[[...]]` custom TipTap suggestion extension)
 
 See `SPEC.md` for the full acceptance criteria checklist and all REST API endpoints.
+
+## Development Rules
+
+### Keep README.md up to date
+After every change that affects features, behaviour, configuration, or project structure, update `README.md` to reflect the new state. Do not document things that were removed, and do not leave features undocumented.
+
+### Backward compatibility
+All changes must be backward compatible with existing stored data:
+- **JSON storage**: never remove or rename fields that are written to `storage/`. Add new optional fields with sensible defaults; existing notebooks must load without errors or data loss after any change.
+- **API**: do not remove or change the shape of existing endpoints. New endpoints are fine; breaking existing ones is not.
+- **TipTap extensions**: new node/mark attributes must have a `default` so documents that predate the attribute still parse correctly. Never change the `name` of an existing extension node or mark.

@@ -8,6 +8,8 @@ export interface PageLinkItem {
   id: string;
   title: string;
   sectionTitle: string;
+  sectionId: string;
+  parentTitle?: string; // set only for subpages
 }
 
 const PageLinkList = forwardRef<
@@ -58,7 +60,11 @@ const PageLinkList = forwardRef<
           onMouseEnter: () => setSelected(i),
         },
         createElement('span', { className: 'page-link-title' }, item.title),
-        createElement('span', { className: 'page-link-section' }, item.sectionTitle)
+        createElement(
+          'span',
+          { className: 'page-link-section' },
+          item.parentTitle ? `${item.sectionTitle} › ${item.parentTitle}` : item.sectionTitle
+        )
       )
     )
   );

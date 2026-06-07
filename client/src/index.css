@@ -763,6 +763,41 @@ body {
   opacity: 1 !important;
 }
 
+/* ─── YouTube thumbnail play button ─────────────────────────────────────────── */
+.yt-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+
+.yt-play-btn {
+  width: 56px;
+  height: 56px;
+  background: rgba(0, 0, 0, 0.72);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 20px;
+  padding-left: 4px; /* optical centering of ▶ */
+  pointer-events: none;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.yt-play-overlay:hover .yt-play-btn {
+  background: #ff0000;
+  transform: scale(1.1);
+}
+
+@media print {
+  .yt-play-overlay { display: none; }
+}
+
 /* Keep the old plain-img rule for images outside the custom NodeView */
 .tiptap-editor .ProseMirror img {
   max-width: 100%;
@@ -836,9 +871,129 @@ body {
   width: 100%;
 }
 .page-link-item:hover, .page-link-item.selected { background: var(--bg-hover); }
+.page-link-item--sub { padding-left: 20px; border-left: 2px solid var(--border); }
 .page-link-title { font-size: 13px; font-weight: 500; color: var(--text); }
 .page-link-section { font-size: 11px; color: var(--text-muted); }
 .page-link-empty { padding: 8px 12px; color: var(--text-muted); font-size: 13px; }
+
+/* ─── Color Picker Popover ───────────────────────────────────────────────── */
+/* Width: 8 swatches × 22px + 7 gaps × 4px + 2 × 8px padding = 220px (border-box) */
+.color-picker-popover {
+  position: fixed;
+  z-index: 200;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  padding: 8px;
+  width: 220px;
+}
+.color-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+/* Scoped to avoid conflict with legacy .color-swatch rule */
+.color-picker-popover .color-swatch {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s, border-color 0.1s;
+}
+.color-picker-popover .color-swatch:hover { transform: scale(1.2); border-color: var(--accent); }
+.color-picker-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin: 8px 0 4px;
+}
+.color-picker-footer {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.color-picker-btn {
+  flex: 1;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.color-picker-btn:hover { color: var(--text); }
+
+/* ─── Link Editor Popover ────────────────────────────────────────────────── */
+.link-editor-popover {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  padding: 4px 6px;
+}
+.link-editor-input {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px 7px;
+  font-size: 13px;
+  width: 260px;
+  outline: none;
+  background: var(--bg-secondary);
+  color: var(--text);
+}
+.link-editor-input:focus { border-color: var(--accent); }
+.link-editor-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.link-editor-btn:hover { background: var(--bg-hover); color: var(--text); }
+.link-editor-btn--danger:hover { color: var(--danger); }
+
+/* ─── Page Link Editor Popover ───────────────────────────────────────────── */
+.page-link-editor-popover {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  padding: 6px;
+  width: 280px;
+}
+.page-link-editor-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.page-link-editor-input { width: 0; flex: 1; }
+.page-link-editor-list { max-height: 220px; overflow-y: auto; }
 
 /* ─── Search ─────────────────────────────────────────────────────────────── */
 .search-wrap {

@@ -34,13 +34,15 @@ import { Indent } from './extensions/Indent';
 import { Callout } from './extensions/Callout';
 import { createPageLinkExtension, PageLinkItem } from './extensions/PageLink';
 import { handleEditorPaste } from './pasteHandler';
+import { LinkEditor, type LinkEditorHandle } from './LinkEditor';
+import { PageLinkEditor, type PageLinkEditorHandle } from './PageLinkEditor';
 import type { Editor } from '@tiptap/react';
 
 const lowlight = createLowlight(common);
 
 export function PageEditor() {
   const { activeSection, activePage, allSections } = usePage();
-  const { activeNotebookId, activeSectionId, activePageId, outlinePanelOpen, pageWidth, setPageWidth } = useUIStore();
+  const { activeNotebookId, activeSectionId, activePageId, outlinePanelOpen, pageWidth, setPageWidth, setActiveSection, setActivePage } = useUIStore();
   const { updatePageMeta } = useNotebookStore();
   const { scheduleAutoSave, saveNow } = useAutoSave(
     activeNotebookId,
@@ -51,15 +53,36 @@ export function PageEditor() {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleValue, setTitleValue] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
+  const linkEditorRef = useRef<LinkEditorHandle>(null);
+  const pageLinkEditorRef = useRef<PageLinkEditorHandle>(null);
 
   const pageId = activePage?.id;
   const pageContent = activePage?.content;
 
   // Keep pages ref up-to-date without recreating the extension
   const pagesRef = useRef<PageLinkItem[]>([]);
-  pagesRef.current = allSections.flatMap((s) =>
-    s.pages.map((p) => ({ id: p.id, title: p.title, sectionTitle: s.title }))
-  );
+  pagesRef.current = allSections.flatMap((s) => [
+    ...s.pages.map((p) => ({ id: p.id, title: p.title, sectionTitle: s.title, sectionId: s.id })),
+    ...s.pages.flatMap((p) =>
+      p.subPages.map((sp) => ({
+        id: sp.id,
+        title: sp.title,
+        sectionTitle: s.title,
+        sectionId: s.id,
+        parentTitle: p.title,
+      }))
+    ),
+  ]);
+
+  // Updated every render so the closure inside useEditor always has current data
+  const navigateToPageRef = useRef<(pageId: string) => void>(() => {});
+  navigateToPageRef.current = (pageId: string) => {
+    const item = pagesRef.current.find((p) => p.id === pageId);
+    if (item) {
+      setActiveSection(item.sectionId);
+      setActivePage(pageId);
+    }
+  };
 
   const PageLinkExtension = useMemo(
     () => createPageLinkExtension(() => pagesRef.current),
@@ -112,6 +135,15 @@ export function PageEditor() {
         const ed = editorRef.current;
         if (!ed) return false;
         return handleEditorPaste(event, ed) ?? false;
+      },
+      handleDOMEvents: {
+        click(_view, event) {
+          const target = (event.target as HTMLElement).closest('[data-page-link]');
+          if (!target) return false;
+          const pageId = target.getAttribute('data-page-link');
+          if (pageId) navigateToPageRef.current(pageId);
+          return !!pageId;
+        },
       },
     },
   });
@@ -188,7 +220,12 @@ export function PageEditor() {
       <div className="page-editor-main">
         {editor && (
           <>
-            <EditorToolbar editor={editor} onImageUpload={() => setShowImageUploader(true)} />
+            <EditorToolbar
+              editor={editor}
+              onImageUpload={() => setShowImageUploader(true)}
+              onLinkEdit={() => linkEditorRef.current?.open()}
+              onPageLinkEdit={() => pageLinkEditorRef.current?.open()}
+            />
             {editor.isActive('table') && <TableMenu editor={editor} />}
           </>
         )}
@@ -231,6 +268,9 @@ export function PageEditor() {
           />
         </div>
       </div>
+
+      {editor && <LinkEditor ref={linkEditorRef} editor={editor} />}
+      {editor && <PageLinkEditor ref={pageLinkEditorRef} editor={editor} pagesRef={pagesRef} />}
 
       {editor && outlinePanelOpen && <OutlinePanel editor={editor} />}
 

@@ -1,26 +1,37 @@
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useRef, useState, useCallback } from 'react';
 import { Editor } from '@tiptap/react';
+import type { Node as PmNode } from '@tiptap/pm/model';
+import { ColorPicker } from './ColorPicker';
 import {
   Bold, Italic, Underline, Strikethrough, Subscript, Superscript,
   Heading1, Heading2, Heading3, Heading4,
   List, ListOrdered, CheckSquare,
   Quote, Code, Code2, Minus,
-  Table, Image, Link,
+  Table, Image, Link, Link2,
   AlignLeft, AlignCenter, AlignRight,
   Highlighter, Palette, BookOpen, Printer,
-  CornerUpLeft, CornerDownRight,
+  CornerUpLeft, CornerDownRight, FoldVertical,
 } from 'lucide-react';
 import { useUIStore } from '../../store/uiStore';
 
 interface Props {
   editor: Editor;
   onImageUpload: () => void;
+  onLinkEdit: () => void;
+  onPageLinkEdit: () => void;
 }
 
-export function EditorToolbar({ editor, onImageUpload }: Props) {
-  const colorRef = useRef<HTMLInputElement>(null);
+export function EditorToolbar({ editor, onImageUpload, onLinkEdit, onPageLinkEdit }: Props) {
   const highlightRef = useRef<HTMLInputElement>(null);
+  const colorBtnRef = useRef<HTMLButtonElement>(null);
+  const [colorPickerAnchor, setColorPickerAnchor] = useState<DOMRect | null>(null);
   const { pageWidth, setPageWidth } = useUIStore();
+
+  const closeColorPicker = useCallback(() => setColorPickerAnchor(null), []);
+  function openColorPicker() {
+    const rect = colorBtnRef.current?.getBoundingClientRect();
+    if (rect) setColorPickerAnchor(colorPickerAnchor ? null : rect); // toggle
+  }
 
   const btn = (active: boolean, onClick: () => void, title: string, children: ReactNode) => (
     <button
@@ -43,13 +54,43 @@ export function EditorToolbar({ editor, onImageUpload }: Props) {
     editor.chain().focus().outdent().run();
   };
 
-  const insertTable = () => {
-    editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+  const removeEmptyLines = () => {
+    const { tr, doc, selection } = editor.state;
+    const toDelete: { from: number; to: number }[] = [];
+    const deletedPerParent = new Map<PmNode, number>();
+
+    // selection.from/to are cursor positions *inside* blocks, not block boundaries.
+    // Expand to the nearest top-level block edges so paragraphs at the selection
+    // edges are fully included. Fall back to the whole document when nothing is selected.
+    const rangeFrom = selection.empty ? 0 : selection.$from.before(1);
+    const rangeTo   = selection.empty ? doc.content.size : selection.$to.after(1);
+
+    doc.nodesBetween(rangeFrom, rangeTo, (node, pos, parent) => {
+      if (node.type.name !== 'paragraph' || !parent) return;
+      if (pos < rangeFrom || pos + node.nodeSize > rangeTo) return;
+      // Keep paragraphs that contain non-text inline content (images, page links, etc.)
+      let hasNonText = false;
+      node.forEach(child => { if (!child.isText) hasNonText = true; });
+      if (hasNonText) return;
+      // Blank = empty OR only whitespace / non-breaking spaces (\s covers  )
+      if (!/^\s*$/.test(node.textContent)) return;
+
+      const n = deletedPerParent.get(parent) ?? 0;
+      // Only delete if the parent will still have at least one child afterwards
+      if (parent.childCount - n > 1) {
+        toDelete.push({ from: pos, to: pos + node.nodeSize });
+        deletedPerParent.set(parent, n + 1);
+      }
+    });
+
+    if (!toDelete.length) return;
+    // Delete from end → start so earlier positions remain valid
+    toDelete.reverse().forEach(({ from, to }) => tr.delete(from, to));
+    editor.view.dispatch(tr);
   };
 
-  const insertLink = () => {
-    const url = window.prompt('URL:');
-    if (url) editor.chain().focus().setLink({ href: url }).run();
+  const insertTable = () => {
+    editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
   };
 
   const insertToc = () => {
@@ -66,6 +107,10 @@ export function EditorToolbar({ editor, onImageUpload }: Props) {
   };
 
   return (
+    <>
+    {colorPickerAnchor && (
+      <ColorPicker editor={editor} anchor={colorPickerAnchor} onClose={closeColorPicker} />
+    )}
     <div className="editor-toolbar">
       {/* Headings */}
       <div className="toolbar-group">
@@ -90,17 +135,12 @@ export function EditorToolbar({ editor, onImageUpload }: Props) {
       {/* Color */}
       <div className="toolbar-group">
         <button
-          className="toolbar-btn"
+          ref={colorBtnRef}
+          className={`toolbar-btn ${colorPickerAnchor ? 'active' : ''}`}
           title="Text color"
-          onMouseDown={(e) => { e.preventDefault(); colorRef.current?.click(); }}
+          onMouseDown={(e) => { e.preventDefault(); openColorPicker(); }}
         >
           <Palette size={15} />
-          <input
-            ref={colorRef}
-            type="color"
-            className="sr-only"
-            onChange={(e) => editor.chain().focus().setColor(e.target.value).run()}
-          />
         </button>
         <button
           className="toolbar-btn"
@@ -132,6 +172,9 @@ export function EditorToolbar({ editor, onImageUpload }: Props) {
         <button className="toolbar-btn" title="Horizontal rule" onMouseDown={(e) => { e.preventDefault(); editor.chain().focus().setHorizontalRule().run(); }}>
           <Minus size={15} />
         </button>
+        <button className="toolbar-btn" title="Remove empty lines" onMouseDown={(e) => { e.preventDefault(); removeEmptyLines(); }}>
+          <FoldVertical size={15} />
+        </button>
       </div>
       <div className="toolbar-sep" />
 
@@ -151,8 +194,11 @@ export function EditorToolbar({ editor, onImageUpload }: Props) {
         <button className="toolbar-btn" title="Insert image" onMouseDown={(e) => { e.preventDefault(); onImageUpload(); }}>
           <Image size={15} />
         </button>
-        <button className={`toolbar-btn ${editor.isActive('link') ? 'active' : ''}`} title="Insert link" onMouseDown={(e) => { e.preventDefault(); insertLink(); }}>
+        <button className={`toolbar-btn ${editor.isActive('link') ? 'active' : ''}`} title="Insert / edit link" onMouseDown={(e) => { e.preventDefault(); onLinkEdit(); }}>
           <Link size={15} />
+        </button>
+        <button className={`toolbar-btn ${editor.isActive('pageLink') ? 'active' : ''}`} title="Insert / edit page link ([[…]])" onMouseDown={(e) => { e.preventDefault(); onPageLinkEdit(); }}>
+          <Link2 size={15} />
         </button>
         <button className="toolbar-btn" title="Table of contents" onMouseDown={(e) => { e.preventDefault(); insertToc(); }}>
           <BookOpen size={15} />
@@ -226,5 +272,6 @@ export function EditorToolbar({ editor, onImageUpload }: Props) {
         {btn(false, () => window.print(), 'Print page (Ctrl+P)', <Printer size={15} />)}
       </div>
     </div>
+    </>
   );
 }

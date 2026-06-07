@@ -51,6 +51,9 @@ Built on [TipTap](https://tiptap.dev/) (ProseMirror):
 - Inline resize handle (drag right edge)
 - Inline alignment controls (left / center / right / full-width)
 
+**YouTube**
+- Paste any YouTube URL (youtube.com or youtu.be) → automatically replaced with the video thumbnail and a play button; clicking it opens the video in a new tab
+
 **Links & Navigation**
 - Hyperlinks with inline editing
 - **Internal page links** — type `[[` to open an autocomplete picker of all pages in any section; renders as a clickable chip that navigates to the target page
